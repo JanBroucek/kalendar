@@ -56,11 +56,18 @@ h1{font-size:22px;font-weight:400}header button{border-radius:20px;padding:6px 1
 .more{font-size:10px;color:var(--mu)}
 .ev{border:0;border-radius:8px;background:color-mix(in srgb,var(--ac) 8%,transparent)}
 #add{width:58px;height:58px;padding:0;border-radius:18px;font-size:32px;font-weight:300}
+:root[data-theme=dark]{--bg:#131314;--card:#1e1f20;--tx:#e3e3e3;--mu:#a8abb0;--ln:#3c4043;--ac:#8ab4f8;color-scheme:dark}
+:root[data-theme=light]{--bg:#fff;--card:#fff;--tx:#1f1f1f;--mu:#5f6368;--ln:#dde1e6;--ac:#1a73e8;color-scheme:light}
+header #theme{padding:6px 10px}h1{font-size:19px}
+.line{display:flex;gap:6px;align-items:flex-start}.line .ev{flex:1;min-width:0}.check{border-radius:50%;width:40px;height:40px;margin-top:8px;padding:0;flex:none}
+.done b,.chip.done{text-decoration:line-through;opacity:.55}
+#toast{position:sticky;top:0;z-index:5;background:var(--ac);color:var(--bg);padding:10px 14px;cursor:pointer}
 </style>
 </head>
 <body>
 <main>
-<header><h1 id="title"></h1><button id="prev" aria-label="Předchozí měsíc">‹</button><button id="now">Dnes</button><button id="next" aria-label="Další měsíc">›</button></header>
+<div id="toast" role="alert" hidden></div>
+<header><h1 id="title"></h1><button id="theme" aria-label="Přepnout světlý a tmavý režim">◐</button><button id="prev" aria-label="Předchozí měsíc">‹</button><button id="now">Dnes</button><button id="next" aria-label="Další měsíc">›</button></header>
 <p id="msg" role="status">Načítám…</p>
 <div id="grid"></div>
 <h2 id="dayTitle"></h2><p id="name"></p><div id="day"></div>
@@ -72,12 +79,17 @@ h1{font-size:22px;font-weight:400}header button{border-radius:20px;padding:6px 1
 </main>
 <button id="add" class="pri" disabled aria-label="Přidat událost">+</button>
 <dialog id="dlg"><form id="f">
+<label>Typ<select id="type"><option value="">Událost</option><option value="task">Úkol</option></select></label>
 <label>Co se děje<input id="t" required maxlength="80"></label>
 <div class="row"><label>Datum<input id="date" type="date" required></label><label>Čas (nepovinný)<input id="time" type="time"></label></div>
 <label>Kdo (jméno, nebo „Všichni“)<input id="who" maxlength="24" list="people" required></label><datalist id="people"></datalist>
 <label>Opakování<select id="rep"><option value="">Neopakovat</option><option value="w">Každý týden</option><option value="y">Každý rok</option></select></label>
+<div class="row"><label>Barva<select id="color"><option value="">Podle osoby</option><option value="#d93025">Červená</option><option value="#e8710a">Oranžová</option><option value="#188038">Zelená</option><option value="#1a73e8">Modrá</option><option value="#8e24aa">Fialová</option><option value="#5f6368">Šedá</option></select></label>
+<label>Připomenout<select id="remind"><option value="">Ne</option><option value="0">V daný čas</option><option value="10">10 minut předem</option><option value="60">Hodinu předem</option><option value="1440">Den předem</option></select></label></div>
+<p style="font-size:12px;color:var(--mu);margin:0 0 10px">Připomínka z aplikace přijde, jen když je otevřená. U celodenních položek se počítá od 9:00.</p>
 <label>Poznámka<input id="note" maxlength="200"></label>
 <p id="err" role="alert"></p>
+<button type="button" id="ics" style="width:100%;margin-bottom:8px">Přidat do kalendáře telefonu (i s upozorněním)</button>
 <div class="row"><button class="pri" id="save">Uložit</button><button type="button" id="close">Zavřít</button><button type="button" id="del">Smazat</button></div>
 </form></dialog>
 <script>
@@ -92,34 +104,67 @@ const color=n=>{let h=0;for(const c of String(n).toLowerCase())h=(h*31+c.charCod
 const occurs=(e,day)=>e.date===day||(e.date<day&&(e.rep==='w'?parse(e.date).getDay()===parse(day).getDay():e.rep==='y'&&e.date.slice(5)===day.slice(5)));
 const on=day=>events.filter(e=>occurs(e,day)).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
 function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n}
-function item(e,prefix){const b=el('button','ev'),bar=el('span','bar'),s=el('span');bar.style.background=color(e.who);
-s.append(el('b','',e.title),el('small','',[prefix,e.time||'celý den',e.who,e.note].filter(Boolean).join(' · ')));b.append(bar,s);b.onclick=()=>open(e);return b}
+const tint=e=>e.color||color(e.who);
+const isDone=(e,day)=>e.type==='task'&&(e.rep?(e.done||'').split(',').includes(day):!!e.done);
+function item(e,prefix,day){const b=el('button','ev'),bar=el('span','bar'),s=el('span');bar.style.background=tint(e);
+s.append(el('b','',e.title),el('small','',[prefix,e.type==='task'?'úkol':'',e.time||'celý den',e.who,e.remind!=null&&e.remind!==''?'⏰':'',e.note].filter(Boolean).join(' · ')));b.append(bar,s);b.onclick=()=>open(e);
+if(e.type!=='task')return b;
+const done=isDone(e,day),row=el('div','line'+(done?' done':'')),c=el('button','check',done?'✓':'');c.setAttribute('aria-label',(done?'Vrátit úkol ':'Splnit úkol ')+e.title);
+c.onclick=async()=>{const{id,...data}=e;const list=(e.done||'').split(',').filter(x=>x&&x!==day);if(!done)list.push(day);data.done=e.rep?list.slice(-30).join(','):done?'':day;
+if(!data.done)delete data.done;try{await db.collection('events').doc(id).set(data)}catch(x){$('msg').textContent='Úkol se nepodařilo uložit.'}};
+row.append(c,b);return row}
 function render(){
 $('title').textContent=view.toLocaleDateString('cs-CZ',{month:'long',year:'numeric'});
 const g=$('grid');g.replaceChildren(...['Po','Út','St','Čt','Pá','So','Ne'].map(x=>el('div','dn',x)));
 const first=new Date(view.getFullYear(),view.getMonth(),1),off=(first.getDay()+6)%7,len=new Date(view.getFullYear(),view.getMonth()+1,0).getDate();
 for(let i=0;i<Math.ceil((off+len)/7)*7;i++){const d=new Date(view.getFullYear(),view.getMonth(),1-off+i),k=iso(d),list=on(k);
 const b=el('button','d'+(d.getMonth()!==view.getMonth()?' out':'')+(k===iso(new Date())?' today':'')+(k===sel?' sel':''));
-b.append(el('span','num',d.getDate()));list.slice(0,3).forEach(e=>{const x=el('span','chip',e.title);x.style.background=color(e.who);b.append(x)});
+b.append(el('span','num',d.getDate()));list.slice(0,3).forEach(e=>{const x=el('span','chip'+(isDone(e,k)?' done':''),(e.type==='task'?'☐ ':'')+e.title);x.style.background=tint(e);b.append(x)});
 if(list.length>3)b.append(el('span','more','+'+(list.length-3)));b.setAttribute('aria-label',d.toLocaleDateString('cs-CZ')+', událostí: '+list.length);
 b.onclick=()=>{sel=k;view=d;render()};g.append(b)}
 $('dayTitle').textContent=parse(sel).toLocaleDateString('cs-CZ',{weekday:'long',day:'numeric',month:'long'});
 $('name').textContent=nameday(sel)?'Svátek má: '+nameday(sel):'';
-const day=on(sel).map(e=>item(e));$('day').replaceChildren(...day.length?day:[el('p','','Nic naplánováno.')]);
-const soon=[];for(let i=0;i<14;i++){const d=new Date();d.setDate(d.getDate()+i);on(iso(d)).forEach(e=>soon.push(item(e,d.toLocaleDateString('cs-CZ',{weekday:'short',day:'numeric',month:'numeric'}))))}
+const day=on(sel).map(e=>item(e,'',sel));$('day').replaceChildren(...day.length?day:[el('p','','Nic naplánováno.')]);
+const soon=[];for(let i=0;i<14;i++){const d=new Date();d.setDate(d.getDate()+i);on(iso(d)).forEach(e=>soon.push(item(e,d.toLocaleDateString('cs-CZ',{weekday:'short',day:'numeric',month:'numeric'}),iso(d))))}
+events.filter(e=>e.type==='task'&&!e.rep&&!e.done&&e.date<iso(new Date())).forEach(e=>soon.unshift(item(e,'po termínu '+parse(e.date).toLocaleDateString('cs-CZ'),e.date)));
 $('soon').replaceChildren(...soon.length?soon:[el('p','','Zatím volno.')]);
 $('people').replaceChildren(...[...new Set(['Všichni',...events.map(e=>e.who)])].map(n=>{const o=el('option');o.value=n;return o}))}
 function open(e){editId=e?e.id:null;armed=false;
 $('t').value=e?e.title:'';$('date').value=e?e.date:sel;$('time').value=e?e.time||'':'';$('who').value=e?e.who:'Všichni';$('rep').value=e?e.rep||'':'';$('note').value=e?e.note||'':'';
+$('type').value=e?e.type||'':'';$('color').value=e?e.color||'':'';$('remind').value=e?e.remind||'':'';
 $('err').textContent='';$('del').hidden=!e;$('del').textContent='Smazat';$('dlg').showModal()}
 const fail=x=>{$('err').textContent='Nepodařilo se uložit. Možná nemáš právo zápisu ('+(x&&x.code||'chyba')+').'};
 $('f').onsubmit=async ev=>{ev.preventDefault();const data={title:$('t').value.trim(),date:$('date').value,time:$('time').value,who:$('who').value.trim(),rep:$('rep').value,note:$('note').value.trim()};
+for(const k of ['type','color','remind'])if($(k).value)data[k]=$(k).value;
+const old=events.find(x=>x.id===editId);if(data.type&&old&&old.done)data.done=old.done;
+if(data.remind&&'Notification' in window&&Notification.permission==='default')Notification.requestPermission();
 if(!data.title||!data.who){$('err').textContent='Vyplň název a kdo.';return}
 $('save').disabled=true;try{const c=db.collection('events');await(editId?c.doc(editId).set(data):c.add(data));sel=data.date;view=parse(sel);$('dlg').close();render()}catch(x){fail(x)}$('save').disabled=false};
 $('del').onclick=async()=>{if(!armed){armed=true;$('del').textContent=$('rep').value?'Smazat celou řadu?':'Opravdu smazat?';return}
 try{await db.collection('events').doc(editId).delete();$('dlg').close()}catch(x){fail(x)}};
 $('close').onclick=()=>$('dlg').close();
 $('add').onclick=()=>open();
+
+const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch{return null}};
+const setTheme=t=>{document.documentElement.dataset.theme=t;store('theme',t)};
+if(store('theme'))setTheme(store('theme'));
+$('theme').onclick=()=>{const c=document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');setTheme(c==='dark'?'light':'dark')};
+const startOf=(e,day)=>{const d=parse(day),[h,m]=(e.time||'09:00').split(':').map(Number);d.setHours(h,m);return d};
+let fired=new Set();try{fired=new Set(JSON.parse(store('fired')||'[]'))}catch{}
+async function notify(title,body){$('toast').textContent='⏰ '+title+' · '+body;$('toast').hidden=false;
+try{if(Notification.permission!=='granted')return;const r=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();if(r)await r.showNotification(title,{body});else new Notification(title,{body})}catch{}}
+function check(){const now=Date.now();for(let i=0;i<3;i++){const d=new Date();d.setDate(d.getDate()+i-1);const day=iso(d);
+for(const e of on(day)){if(!e.remind&&e.remind!=='0'||isDone(e,day))continue;const at=startOf(e,day)-Number(e.remind)*60000,key=[e.id,day,e.time,e.remind].join('|');
+if(now>=at&&now-at<6*3600000&&!fired.has(key)){fired.add(key);store('fired',JSON.stringify([...fired].slice(-200)));notify(e.title,parse(day).toLocaleDateString('cs-CZ')+(e.time?' v '+e.time:''))}}}}
+$('toast').onclick=()=>$('toast').hidden=true;
+setInterval(check,20000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
+try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch{}
+$('ics').onclick=()=>{const t=$('t').value.trim(),day=$('date').value,time=$('time').value;if(!t||!day){$('err').textContent='Vyplň název a datum.';return}
+const esc=x=>x.replace(/[\\;,]/g,'\\$&').replace(/\n/g,'\\n'),d=day.replace(/-/g,''),r=$('remind').value,off=(time?0:540)-Number(r||0),rp=$('rep').value;
+const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//sdileny-kalendar//CS','BEGIN:VEVENT','UID:'+(editId||Date.now())+'@sdileny-kalendar','DTSTAMP:'+new Date().toISOString().replace(/[-:]|\.\d+/g,''),time?'DTSTART:'+d+'T'+time.replace(':','')+'00':'DTSTART;VALUE=DATE:'+d,time?'DURATION:PT1H':'DURATION:P1D','SUMMARY:'+esc(($('type').value?'Úkol: ':'')+t),'DESCRIPTION:'+esc($('note').value)];
+if(rp)L.push('RRULE:FREQ='+(rp==='w'?'WEEKLY':'YEARLY'));
+if(r!=='')L.push('BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+esc(t),'TRIGGER:'+(off<0?'-':'')+'PT'+Math.abs(off)+'M','END:VALARM');
+L.push('END:VEVENT','END:VCALENDAR','');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([L.join('\r\n')],{type:'text/calendar'}));a.download='udalost.ics';a.click()};
 const move=n=>{view=new Date(view.getFullYear(),view.getMonth()+n,1);render()};
 $('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);$('now').onclick=()=>{view=new Date();sel=iso(view);render()};
 $('find').oninput=()=>{const n=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase(),q=n($('find').value.trim());
@@ -154,7 +199,7 @@ return{collection:()=>({onSnapshot:(a,b)=>f.onSnapshot(col,a,b),add:d=>f.addDoc(
 const timer=setTimeout(()=>$('msg').textContent=off,10000);
 try{db=await firebaseDb()}catch(x){console.error(x)}
 if(!db){clearTimeout(timer);$('msg').textContent=off;return}
-db.collection('events').onSnapshot(s=>{clearTimeout(timer);events=s.docs.map(d=>({...d.data(),id:d.id})).filter(e=>/^\d{4}-\d\d-\d\d$/.test(e.date));$('msg').textContent='';$('add').disabled=false;render()},
+db.collection('events').onSnapshot(s=>{clearTimeout(timer);events=s.docs.map(d=>({...d.data(),id:d.id})).filter(e=>/^\d{4}-\d\d-\d\d$/.test(e.date));$('msg').textContent='';$('add').disabled=false;render();check()},
 ()=>{clearTimeout(timer);$('msg').textContent='Data se nepodařilo načíst.'})})();
 </script>
 </body>
