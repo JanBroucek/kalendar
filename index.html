@@ -39,6 +39,23 @@ label{display:block;font-size:13px;color:var(--mu);margin-bottom:10px}
 input,select{display:block;width:100%;background:var(--bg);border:1px solid var(--ln);border-radius:10px;padding:9px;margin-top:3px;color:var(--tx);min-height:42px}
 .row{display:flex;gap:8px;flex-wrap:wrap}.row>label{flex:1}
 #msg{color:var(--mu);font-size:13px;margin:8px 0 0}
+
+/* styl mřížkového kalendáře */
+:root{--bg:#fff;--card:#fff;--tx:#1f1f1f;--mu:#5f6368;--ln:#dde1e6;--ac:#1a73e8}
+@media(prefers-color-scheme:dark){:root{--bg:#131314;--card:#1e1f20;--tx:#e3e3e3;--mu:#a8abb0;--ln:#3c4043;--ac:#8ab4f8}}
+body{font-family:Roboto,"Google Sans",system-ui,sans-serif}
+main{padding:8px 0 96px}header,#msg,h2,#day,#soon,#name,#found,#help,main>label,main>.row,#jf{margin-left:12px;margin-right:12px}
+h1{font-size:22px;font-weight:400}header button{border-radius:20px;padding:6px 14px}
+#grid{gap:0;border-top:1px solid var(--ln)}
+.dn{padding:6px 0 0;font-size:11px;font-weight:500}
+.d{min-width:0;min-height:82px;padding:2px;gap:2px;align-items:stretch;background:none;border:0;border-bottom:1px solid var(--ln);border-right:1px solid var(--ln);border-radius:0}
+.d:nth-child(7n){border-right:0}.d.sel{border:0;border-bottom:1px solid var(--ln);border-right:1px solid var(--ln);background:color-mix(in srgb,var(--ac) 10%,transparent)}
+.num{align-self:center;width:24px;height:24px;line-height:24px;border-radius:50%;font-size:12px;text-align:center}
+.d.today{color:inherit}.today .num{background:var(--ac);color:var(--bg);font-weight:700}
+.chip{display:block;overflow:hidden;white-space:nowrap;border-radius:4px;padding:0 3px;font-size:10px;line-height:15px;color:#fff;text-align:left;font-weight:500;text-shadow:0 0 3px #0008}
+.more{font-size:10px;color:var(--mu)}
+.ev{border:0;border-radius:8px;background:color-mix(in srgb,var(--ac) 8%,transparent)}
+#add{width:58px;height:58px;padding:0;border-radius:18px;font-size:32px;font-weight:300}
 </style>
 </head>
 <body>
@@ -53,7 +70,7 @@ input,select{display:block;width:100%;background:var(--bg);border:1px solid var(
 <p id="help" role="status"></p>
 <form id="jf" class="row" hidden><input id="code" placeholder="Vlož sem celý odkaz" aria-label="Odkaz kalendáře"><button>Připojit</button></form>
 </main>
-<button id="add" class="pri" disabled>+ Událost</button>
+<button id="add" class="pri" disabled aria-label="Přidat událost">+</button>
 <dialog id="dlg"><form id="f">
 <label>Co se děje<input id="t" required maxlength="80"></label>
 <div class="row"><label>Datum<input id="date" type="date" required></label><label>Čas (nepovinný)<input id="time" type="time"></label></div>
@@ -83,8 +100,8 @@ const g=$('grid');g.replaceChildren(...['Po','Út','St','Čt','Pá','So','Ne'].m
 const first=new Date(view.getFullYear(),view.getMonth(),1),off=(first.getDay()+6)%7,len=new Date(view.getFullYear(),view.getMonth()+1,0).getDate();
 for(let i=0;i<Math.ceil((off+len)/7)*7;i++){const d=new Date(view.getFullYear(),view.getMonth(),1-off+i),k=iso(d),list=on(k);
 const b=el('button','d'+(d.getMonth()!==view.getMonth()?' out':'')+(k===iso(new Date())?' today':'')+(k===sel?' sel':''));
-const dots=el('span','dots');list.slice(0,4).forEach(e=>{const x=el('span','dot');x.style.background=color(e.who);dots.append(x)});
-b.append(el('span','',d.getDate()),dots);b.setAttribute('aria-label',d.toLocaleDateString('cs-CZ')+', událostí: '+list.length);
+b.append(el('span','num',d.getDate()));list.slice(0,3).forEach(e=>{const x=el('span','chip',e.title);x.style.background=color(e.who);b.append(x)});
+if(list.length>3)b.append(el('span','more','+'+(list.length-3)));b.setAttribute('aria-label',d.toLocaleDateString('cs-CZ')+', událostí: '+list.length);
 b.onclick=()=>{sel=k;view=d;render()};g.append(b)}
 $('dayTitle').textContent=parse(sel).toLocaleDateString('cs-CZ',{weekday:'long',day:'numeric',month:'long'});
 $('name').textContent=nameday(sel)?'Svátek má: '+nameday(sel):'';
